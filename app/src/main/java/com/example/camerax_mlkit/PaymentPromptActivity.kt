@@ -97,6 +97,36 @@ class PaymentPromptActivity : AppCompatActivity() {
         //Log.d(TAG, "title=$title, message=$message, trigger=$trigger, geo=$geo, beacon=$beacon, wifi=$wifiOk, fenceId=$fenceId")
 
         //showOrExpandPayChooser(title, message)
+// 실행된 흐름(Flow)에 따라 분기 처리
+        val selectedStoreName = intent.getStringExtra(BeaconSelectionActivity.EXTRA_STORE_NAME)
+        val selectedLocationId = intent.getStringExtra(BeaconSelectionActivity.EXTRA_LOCATION_ID)
+        val qrCode = intent.getStringExtra(EXTRA_QR_CODE)
+
+        when {
+            // 1. [비콘 선택 완료] BeaconSelectionActivity에서 매장을 선택한 후 실행된 경우
+            selectedStoreName != null && selectedLocationId != null -> {
+                Log.d(TAG, "Flow: Beacon Selection -> Payment (Store: $selectedStoreName)")
+                openPaymentForStore(selectedLocationId, selectedStoreName)
+            }
+
+            // 2. [QR 스캔] MainActivity에서 QR 스캔 후 실행된 경우
+            qrCode != null -> {
+                Log.d(TAG, "Flow: QR Scan -> Payment (QR: $qrCode)")
+                // QR 스캔 시에는 매장 선택 로직(handleStoreSelectionFromIntent)을 건너뛰어야 합니다.
+                // 여기서는 QR 코드에 맞는 결제창을 바로 띄웁니다. (기존 로직 유지)
+                showOrExpandPayChooser(
+                    getString(R.string.title_pay),
+                    getString(R.string.subtitle_pay)
+                )
+            }
+
+            // 3. [기존 흐름/예외] 비콘 목록을 바로 받은 경우 (예: 수정 전의 MainActivity 리시버)
+            else -> {
+                Log.d(TAG, "Flow: Legacy Beacon List -> Selection Dialog")
+                // ★★ 여기서 먼저 “여러 매장 들어왔는지”를 확인해서 선택창을 띄운다
+                handleStoreSelectionFromIntent(intent) // 기존 로직(다이얼로그 띄우기) 호출
+            }
+        }
 
         // 세션키/토큰 생성 (비콘 메타 기반 location_id/merchant_id 포함, 없으면 fenceId/unknown)
         lifecycleScope.launch {

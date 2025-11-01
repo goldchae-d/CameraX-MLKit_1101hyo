@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var geofencingClient: GeofencingClient
     private lateinit var settingsClient: SettingsClient
 
-    // 내부 브로드캐스트(TriggerGate → PaymentPromptActivity)
+    // 내부 브로드캐스트(TriggerGate → StoreSelectRouterActivity)
     private val payPromptReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != TriggerGate.ACTION_PAY_PROMPT) return
@@ -64,67 +64,27 @@ class MainActivity : AppCompatActivity() {
                 "PAY_PROMPT(broadcast) → reason=$reason geo=$geo beacon=$beacon wifi=$wifi"
             )
 
-            // 1) 지금까지 TriggerGate가 모아둔 비콘 목록을 가져온다
+            // StoreSelectRouterActivity는 TriggerGate에서 직접 목록을 가져오므로
+            // 여기서 목록을 미리 가져오거나 인텐트에 담을 필요가 없습니다.
+            // (안정성을 위해 TriggerGate에 목록이 있는지 확인하는 로직은 추가할 수 있습니다.)
+
+            // 1) TriggerGate에 후보 목록이 있는지 확인
             val detected = TriggerGate.getDetectedBeacons()
-            val storeNames  = ArrayList<String>()
-            val locationIds = ArrayList<String>()
-
-            for (b in detected) {
-                storeNames.add(b.storeName)
-                locationIds.add(b.locationId)
+            if (detected.isEmpty()) {
+                // 이 시점에 감지된 매장이 없으면 아무것도 하지 않음 (또는 토스트)
+                // (StoreSelectRouterActivity에서 어차피 토스트를 띄울 것입니다)
+                Log.w(TAG, "payPromptReceiver received, but no candidates in TriggerGate.")
+                // Toast.makeText(context, "감지된 매장이 없습니다.", Toast.LENGTH_SHORT).show()
             }
 
-            if (storeNames.isEmpty()) {
-                val current = TriggerGate.getCurrentBeacon()
-                if (current != null) {
-                    // 화이트리스트에서 매장 이름 다시 가져와보기
-                    val entry = com.example.camerax_mlkit.security.WhitelistManager.findBeacon(
-                        current.uuid,
-                        current.major,
-                        current.minor
-                    )
-
-                    // whitelist.json에 "storeName" 넣어둔 버전이면 그거 쓰고,
-                    // 아니면 locationId 쓰고,
-                    // 그것도 없으면 "감지된 매장"
-                    val storeLabel = entry?.let { e ->
-                        // WhitelistManager.BeaconEntry에 storeName 필드가 없을 수도 있으니까 안전하게
-                        try {
-                            val fld = e.javaClass.getDeclaredField("storeName")
-                            fld.isAccessible = true
-                            (fld.get(e) as? String)
-                                ?: e.locationId
-                                ?: "감지된 매장"
-                        } catch (_: Throwable) {
-                            e.locationId ?: "감지된 매장"
-                        }
-                    } ?: (current.locationId ?: "감지된 매장")
-
-                    storeNames.add(storeLabel)
-                    locationIds.add(current.locationId ?: "unknown")
-                }
-            }
-            // 2) 결제창으로 보낼 인텐트 만든다
-            val payIntent = Intent(this@MainActivity, PaymentPromptActivity::class.java).apply {
-                putExtra(PaymentPromptActivity.EXTRA_TITLE, "결제 안내")
-                putExtra(PaymentPromptActivity.EXTRA_MESSAGE, "정상 매장이 감지되었습니다.")
-                putExtra(PaymentPromptActivity.EXTRA_TRIGGER, reason ?: "BEACON")
-
-                putExtra("geo", geo)
-                putExtra("beacon", beacon)
-                putExtra("wifi", wifi)
-                // 지오펜스 id도 같이
-                putExtra("fenceId", intent.getStringExtra("fenceId") ?: "unknown")
-
-                // ❗️여기가 핵심: 매장 이름 / locationId 리스트 실어보내기
-                putStringArrayListExtra("extra_store_names", storeNames)
-                putStringArrayListExtra("extra_locations", locationIds)
-
+            // 2) StoreSelectRouterActivity를 실행
+            val routerIntent = Intent(this@MainActivity, StoreSelectRouterActivity::class.java).apply {
                 // 액티비티가 이미 떠 있으면 재사용
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                // (참고) StoreSelectRouterActivity가 인텐트에서 읽는 값이 있다면 여기서 추가
+                // 예: putExtra("reason", reason) 등
             }
-
-            startActivity(payIntent)
+            startActivity(routerIntent)
         }
     }
 

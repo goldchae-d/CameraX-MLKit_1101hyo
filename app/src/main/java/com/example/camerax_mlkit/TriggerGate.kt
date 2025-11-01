@@ -281,16 +281,14 @@ object TriggerGate {
             return
         }
 
-        // 👇 사용자가 알림을 탭했을 때 열릴 화면
-        val intent = Intent(ctx, PaymentPromptActivity::class.java).apply {
-            putExtra(PaymentPromptActivity.EXTRA_TITLE, title)
-            putExtra(PaymentPromptActivity.EXTRA_MESSAGE, message)
-            putExtra(PaymentPromptActivity.EXTRA_TRIGGER, reason)
-            putExtra("geo", inGeofence)
-            putExtra("beacon", nearBeacon)
-            putExtra("wifi", onTrustedWifi)
-            putExtra("fenceId", lastFenceId ?: "unknown")
+
+        // ▼▼▼▼▼ [수정] ▼▼▼▼▼
+        // 사용자가 알림을 탭했을 때 'StoreSelectRouterActivity'를 먼저 실행합니다.
+        // StoreSelectRouterActivity는 TriggerGate에서 매장 목록을 직접 가져오므로
+        // 이 Intent에 매장 목록을 담을 필요가 없습니다.
+        val intent = Intent(ctx, StoreSelectRouterActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // (참고) StoreSelectRouterActivity가 인텐트에서 읽는 값이 있다면 여기서 추가
         }
 
         val pi = PendingIntent.getActivity(
